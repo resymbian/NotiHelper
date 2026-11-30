@@ -1,0 +1,118 @@
+name: Add issue to Resymbian Roadmap
+
+# Puts every new issue on the organisation project and copies the priority and
+# category out of the issue form (or the labels) into the project fields, which
+# is what the "Por prioridad" view sorts by.
+#
+# Needs a PROJECT_PAT secret with "Projects: read and write" (classic PAT: the
+# `project` scope) because GITHUB_TOKEN cannot touch organisation projects.
+# Until that secret exists this workflow does nothing instead of failing.
+
+on:
+  issues:
+    types: [opened, reopened, labeled, unlabeled]
+
+permissions:
+  issues: read
+
+env:
+  PROJECT_ID: PVT_kwDOFWiGes4Bt8ja
+  FIELD_PRIORITY: PVTSSF_lADOFWiGes4Bt8jazhsDa4s
+  FIELD_CATEGORY: PVTSSF_lADOFWiGes4Bt8jazhsDa4w
+  OPT_URGENTE: 55b5b511
+  OPT_ALTA: ee3de53a
+  OPT_MEDIA: b7c5e9ce
+  OPT_BAJA: 692b03f6
+  OPT_BUG: b2ac7ee7
+  OPT_MEJORA: cfd37432
+  OPT_NOCLASIFICADO: f3427ff1
+
+jobs:
+  add-to-project:
+    name: Add to project and set fields
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+    steps:
+      - name: Skip without PROJECT_PAT
+        if: env.GH_TOKEN == ''
+        run: echo "PROJECT_PAT is not configured; skipping project sync."
+
+      - name: Add issue to project
+        id: add
+        if: env.GH_TOKEN != ''
+        run: |
+          set -euo pipefail
+          ITEM_ID=$(gh api graphql -f query='
+            mutation($projectId: ID!, $contentId: ID!) {
+              addProjectV2ItemById(input: {projectId: $projectId, contentId: $contentId}) {
+                item { id }
+              }
+            }' \
+            -f projectId="$PROJECT_ID" \
+            -f contentId="${{ github.event.issue.node_id }}" \
+            --jq '.data.addProjectV2ItemById.item.id')
+          echo "item-id=$ITEM_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Set priority and category
+        if: env.GH_TOKEN != '' && steps.add.outputs.item-id != ''
+        env:
+          ITEM_ID: ${{ steps.add.outputs.item-id }}
+        run: |
+          set -euo pipefail
+
+          ISSUE_JSON=$(gh api "repos/${{ github.repository }}/issues/${{ github.event.issue.number }}")
+          BODY=$(jq -r '.body // ""' <<<"$ISSUE_JSON")
+          LABELS=$(jq -r '[.labels[].name] | join(",")' <<<"$ISSUE_JSON")
+
+          extract_field() {
+            printf '%s\n' "$BODY" \
+              | awk -v key="### $1" '
+                  $0 == key { inside = 1; next }
+                  inside && /^### / { exit }
+                  inside && NF { print }
+                ' \
+              | head -1 | xargs || true
+          }
+
+          set_field() {
+            gh api graphql -f query='
+              mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+                updateProjectV2ItemFieldValue(input: {
+                  projectId: $projectId, itemId: $itemId, fieldId: $fieldId,
+                  value: {singleSelectOptionId: $optionId}
+                }) { projectV2Item { id } }
+              }' \
+              -f projectId="$PROJECT_ID" -f itemId="$ITEM_ID" \
+              -f fieldId="$1" -f optionId="$2" >/dev/null
+          }
+
+          PRIORITY="$(extract_field 'Prioridad')"
+          if [ -z "$PRIORITY" ]; then
+            case ",$LABELS," in
+              *,prioridad/urgente,*) PRIORITY="Urgente" ;;
+              *,prioridad/alta,*)    PRIORITY="Alta" ;;
+              *,prioridad/media,*)   PRIORITY="Media" ;;
+              *,prioridad/baja,*)    PRIORITY="Baja" ;;
+            esac
+          fi
+          case "${PRIORITY,,}" in
+            *urgente*) set_field "$FIELD_PRIORITY" "$OPT_URGENTE" ;;
+            *alta*)    set_field "$FIELD_PRIORITY" "$OPT_ALTA" ;;
+            *media*)   set_field "$FIELD_PRIORITY" "$OPT_MEDIA" ;;
+            *baja*)    set_field "$FIELD_PRIORITY" "$OPT_BAJA" ;;
+            *)         echo "No priority stated; leaving the field empty." ;;
+          esac
+
+          CATEGORY="$(extract_field 'Categoria')"
+          if [ -z "$CATEGORY" ]; then
+            case ",$LABELS," in
+              *,tipo/bug,*|*,bug,*) CATEGORY="Bug" ;;
+              *,tipo/mejora,*|*,mejora,*|*,enhancement,*) CATEGORY="Mejora" ;;
+            esac
+          fi
+          case "${CATEGORY,,}" in
+            *bug*)  set_field "$FIELD_CATEGORY" "$OPT_BUG" ;;
+            *mejora*|*enhancement*) set_field "$FIELD_CATEGORY" "$OPT_MEJORA" ;;
+            *)      set_field "$FIELD_CATEGORY" "$OPT_NOCLASIFICADO" ;;
+          esac

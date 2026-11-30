@@ -1,0 +1,116 @@
+name: Notify Discord
+
+# Mirrors every issue of this repository into the Resymbian Discord channel.
+#
+# The webhook URL lives in the DISCORD_WEBHOOK repository secret and is never
+# written to the repository: treat it like a password, anyone holding it can
+# post to the channel.
+#
+# The priority and category are read from the issue form ("### Prioridad" and
+# "### Categoria"), falling back to the prioridad/* and tipo/* labels, so issues
+# created by hand or through the templates both land in Discord classified.
+
+on:
+  issues:
+    types: [opened, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Test message to send to Discord
+        required: false
+        default: "🔔 Test message from the Resymbian issue notifier"
+
+permissions:
+  issues: read
+
+jobs:
+  notify:
+    name: Post issue event to Discord
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send notification
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TEST_MESSAGE: ${{ inputs.message }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_ACTION: ${{ github.event.action }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          STATE_REASON: ${{ github.event.issue.state_reason }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            echo "DISCORD_WEBHOOK secret is not set for ${REPO}; nothing to send." >&2
+            exit 1
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            jq -n --arg msg "$TEST_MESSAGE" '{content: $msg}' > payload.json
+            curl -sS -f -X POST "$DISCORD_WEBHOOK" \
+              -H "Content-Type: application/json" -d @payload.json
+            echo "Test message sent."
+            exit 0
+          fi
+
+          # Pull a value out of a GitHub issue form section.
+          extract_field() {
+            printf '%s\n' "${ISSUE_BODY:-}" \
+              | awk -v key="### $1" '
+                  $0 == key { inside = 1; next }
+                  inside && /^### / { exit }
+                  inside && NF { print }
+                ' \
+              | head -1 | xargs || true
+          }
+
+          # Labels are the fallback when the issue was not opened with a form.
+          PRIORITY="$(extract_field 'Prioridad')"
+          if [ -z "$PRIORITY" ]; then
+            case ",$ISSUE_LABELS," in
+              *,prioridad/urgente,*) PRIORITY="Urgente" ;;
+              *,prioridad/alta,*)    PRIORITY="Alta" ;;
+              *,prioridad/media,*)   PRIORITY="Media" ;;
+              *,prioridad/baja,*)    PRIORITY="Baja" ;;
+            esac
+          fi
+          case "${PRIORITY,,}" in
+            *urgente*) PRIORITY="Urgente"; PRIO_EMOJI="🔴" ;;
+            *alta*)    PRIORITY="Alta";    PRIO_EMOJI="🟠" ;;
+            *media*)   PRIORITY="Media";   PRIO_EMOJI="🟡" ;;
+            *baja*)    PRIORITY="Baja";    PRIO_EMOJI="🟢" ;;
+            *)         PRIORITY="Sin prioridad"; PRIO_EMOJI="⚪" ;;
+          esac
+
+          CATEGORY="$(extract_field 'Categoria')"
+          if [ -z "$CATEGORY" ]; then
+            case ",$ISSUE_LABELS," in
+              *,tipo/bug,*|*,bug,*) CATEGORY="Bug" ;;
+              *,tipo/mejora,*|*,mejora,*|*,enhancement,*) CATEGORY="Mejora" ;;
+            esac
+          fi
+          [ -n "$CATEGORY" ] || CATEGORY="No clasificado"
+
+          case "$ISSUE_ACTION" in
+            closed)
+              if [ "${STATE_REASON:-}" = "not_planned" ]; then
+                HEAD="⚪"; STATUS="cerrada (no planeada)"
+              else
+                HEAD="✅"; STATUS="cerrada"
+              fi
+              ;;
+            reopened) HEAD="🔵"; STATUS="reabierta" ;;
+            *)        HEAD="🟢"; STATUS="abierta" ;;
+          esac
+
+          MSG=$(printf '%s **#%s %s** (%s)\n`%s`\n%s Prioridad: **%s** · 📂 %s\n%s' \
+            "$HEAD" "$ISSUE_NUMBER" "$ISSUE_TITLE" "$STATUS" "$REPO" \
+            "$PRIO_EMOJI" "$PRIORITY" "$CATEGORY" "$ISSUE_URL")
+
+          jq -n --arg msg "$MSG" '{content: $msg}' > payload.json
+          curl -sS -f -X POST "$DISCORD_WEBHOOK" \
+            -H "Content-Type: application/json" -d @payload.json
+          echo "Notification sent for issue #$ISSUE_NUMBER."
