@@ -6,9 +6,9 @@ name: Notify Discord
 # written to the repository: treat it like a password, anyone holding it can
 # post to the channel.
 #
-# The priority and category are read from the issue form ("### Prioridad" and
-# "### Categoria"), falling back to the prioridad/* and tipo/* labels, so issues
-# created by hand or through the templates both land in Discord classified.
+# Priority and category come from the issue form ("### Priority" and
+# "### Category"), falling back to the priority/* and type/* labels, so issues
+# opened by hand or through the templates both land in Discord classified.
 
 on:
   issues:
@@ -68,45 +68,45 @@ jobs:
           }
 
           # Labels are the fallback when the issue was not opened with a form.
-          PRIORITY="$(extract_field 'Prioridad')"
+          PRIORITY="$(extract_field 'Priority')"
           if [ -z "$PRIORITY" ]; then
             case ",$ISSUE_LABELS," in
-              *,prioridad/urgente,*) PRIORITY="Urgente" ;;
-              *,prioridad/alta,*)    PRIORITY="Alta" ;;
-              *,prioridad/media,*)   PRIORITY="Media" ;;
-              *,prioridad/baja,*)    PRIORITY="Baja" ;;
+              *,priority/urgent,*) PRIORITY="Urgent" ;;
+              *,priority/high,*)   PRIORITY="High" ;;
+              *,priority/medium,*) PRIORITY="Medium" ;;
+              *,priority/low,*)    PRIORITY="Low" ;;
             esac
           fi
           case "${PRIORITY,,}" in
-            *urgente*) PRIORITY="Urgente"; PRIO_EMOJI="🔴" ;;
-            *alta*)    PRIORITY="Alta";    PRIO_EMOJI="🟠" ;;
-            *media*)   PRIORITY="Media";   PRIO_EMOJI="🟡" ;;
-            *baja*)    PRIORITY="Baja";    PRIO_EMOJI="🟢" ;;
-            *)         PRIORITY="Sin prioridad"; PRIO_EMOJI="⚪" ;;
+            *urgent*) PRIORITY="Urgent"; PRIO_EMOJI="🔴" ;;
+            *high*)   PRIORITY="High";   PRIO_EMOJI="🟠" ;;
+            *medium*) PRIORITY="Medium"; PRIO_EMOJI="🟡" ;;
+            *low*)    PRIORITY="Low";    PRIO_EMOJI="🟢" ;;
+            *)        PRIORITY="No priority"; PRIO_EMOJI="⚪" ;;
           esac
 
-          CATEGORY="$(extract_field 'Categoria')"
+          CATEGORY="$(extract_field 'Category')"
           if [ -z "$CATEGORY" ]; then
             case ",$ISSUE_LABELS," in
-              *,tipo/bug,*|*,bug,*) CATEGORY="Bug" ;;
-              *,tipo/mejora,*|*,mejora,*|*,enhancement,*) CATEGORY="Mejora" ;;
+              *,type/bug,*|*,bug,*) CATEGORY="Bug" ;;
+              *,type/improvement,*|*,improvement,*|*,enhancement,*) CATEGORY="Improvement" ;;
             esac
           fi
-          [ -n "$CATEGORY" ] || CATEGORY="No clasificado"
+          [ -n "$CATEGORY" ] || CATEGORY="Unclassified"
 
           case "$ISSUE_ACTION" in
             closed)
               if [ "${STATE_REASON:-}" = "not_planned" ]; then
-                HEAD="⚪"; STATUS="cerrada (no planeada)"
+                HEAD="⚪"; STATUS="closed (not planned)"
               else
-                HEAD="✅"; STATUS="cerrada"
+                HEAD="✅"; STATUS="closed"
               fi
               ;;
-            reopened) HEAD="🔵"; STATUS="reabierta" ;;
-            *)        HEAD="🟢"; STATUS="abierta" ;;
+            reopened) HEAD="🔵"; STATUS="reopened" ;;
+            *)        HEAD="🟢"; STATUS="opened" ;;
           esac
 
-          MSG=$(printf '%s **#%s %s** (%s)\n`%s`\n%s Prioridad: **%s** · 📂 %s\n%s' \
+          MSG=$(printf '%s **#%s %s** (%s)\n`%s`\n%s Priority: **%s** · 📂 %s\n%s' \
             "$HEAD" "$ISSUE_NUMBER" "$ISSUE_TITLE" "$STATUS" "$REPO" \
             "$PRIO_EMOJI" "$PRIORITY" "$CATEGORY" "$ISSUE_URL")
 
