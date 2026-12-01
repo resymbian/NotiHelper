@@ -59,6 +59,17 @@ int ok = c.openInputStream().read();
 Both clients poll in the background and post one message per batch, not one per
 arrival.
 
+### Implement it in your app
+
+* [docs/INTEGRATION.md](docs/INTEGRATION.md) - step-by-step guide, JAD
+  permissions, a complete CLDC-safe Java client, batching/muting guidance and
+  troubleshooting.
+* [docs/PROTOCOL.md](docs/PROTOCOL.md) - exact byte layout, modified UTF-8,
+  limits, reply codes and reference encoders (including Python for testing).
+
+The bridge is application-agnostic: any MIDlet with a socket can use it, and
+muting/batching stay in the client.
+
 ## Install
 
 1. The phone needs **Open4All** and the **installserver** patch: the package is
