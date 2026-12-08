@@ -1,5 +1,5 @@
 &EN
-#{"NotiHelper"},(0xA0000D15),1,1,10
+#{"NotiHelper"},(0xA0000D15),1,2,0
 
 ; S60 3.1 (E51) and S60 3.2. Without a platform dependency the installer
 ; cannot match the package to the phone and warns that it is incompatible.
@@ -11,6 +11,7 @@
 
 ; The agent shows a note and writes an Inbox entry. Open4All is not required
 ; by either API, but is normally already active for the TLS-patched JARs.
-"NotiHelper.exe"-"!:\sys\bin\NotiHelper.exe"
-"NotiHelper.rsc"-"!:\resource\apps\NotiHelper.rsc"
-"NotiHelper_reg.rsc"-"!:\private\10003a3f\import\apps\NotiHelper_reg.rsc"
+"NotiHelper.exe"-"C:\sys\bin\NotiHelper.exe"
+"NotiHelper.rsc"-"C:\resource\apps\NotiHelper.rsc"
+"NotiHelper_reg.rsc"-"C:\private\10003a3f\import\apps\NotiHelper_reg.rsc"
+"A0000D15.rsc"-"C:\private\101f875a\import\A0000D15.rsc"

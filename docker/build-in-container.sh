@@ -43,6 +43,11 @@ REG="$EPOCROOT/epoc32/data/z/private/10003a3f/import/apps/NotiHelper_reg.rsc"
 [ -s "$REG" ]
 cp "$EXE" "$RES" "$REG" .
 
+# Compile the startup-list registration so Symbian Starter launches NotiHelper at boot.
+cpp -P -I"$EPOCROOT/epoc32/include" ./NotiHelper_startup.rss > ./NotiHelper_startup.i
+rcomp -u -i./NotiHelper_startup.i -o./A0000D15.rsc < ./NotiHelper_startup.i
+[ -s ./A0000D15.rsc ]
+
 makesis ./NotiHelper.pkg ./NotiHelper_unsigned.sis
 
 # Generate a fresh self-signed development certificate (RSA, no passphrase)
